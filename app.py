@@ -42,7 +42,10 @@ st.write(
     "operating parameters."
 )
 
-st.caption("AI4I 2020 Predictive Maintenance Dataset | Machine Learning Dashboard")
+st.caption(
+    "AI4I 2020 Predictive Maintenance Dataset | "
+    "Machine Learning Dashboard"
+)
 
 st.divider()
 
@@ -206,10 +209,9 @@ confusion_matrix = pd.DataFrame(
     columns=["Predicted Normal", "Predicted Failure"]
 )
 
+# Display without matplotlib dependency
 st.dataframe(
-    confusion_matrix.style.background_gradient(
-        cmap="Blues"
-    ),
+    confusion_matrix,
     use_container_width=True
 )
 
