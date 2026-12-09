@@ -227,6 +227,7 @@ cm2.metric("Missed Failures", "27")
 
 st.divider()
 
+
 # ==========================================
 # MODEL COMPARISON
 # ==========================================
@@ -244,32 +245,21 @@ comparison = pd.DataFrame({
 })
 
 st.dataframe(
-    comparison.style.format({
-        "Accuracy": "{:.2f}%",
-        "F1 Score": "{:.2f}%"
-    }),
+    comparison,
     use_container_width=True
 )
 
 st.subheader("Accuracy Comparison")
 
-st.bar_chart(
-    comparison,
-    x="Model",
-    y="Accuracy",
-    y_min=0,
-    y_max=100
-)
+accuracy_chart = comparison.set_index("Model")[["Accuracy"]]
+
+st.bar_chart(accuracy_chart)
 
 st.subheader("F1 Score Comparison")
 
-st.bar_chart(
-    comparison,
-    x="Model",
-    y="F1 Score",
-    y_min=0,
-    y_max=100
-)
+f1_chart = comparison.set_index("Model")[["F1 Score"]]
+
+st.bar_chart(f1_chart)
 
 st.info(
     "Decision Tree was selected as the final model because "
@@ -277,6 +267,7 @@ st.info(
 )
 
 st.divider()
+
 
 # ==========================================
 # FEATURE IMPORTANCE
