@@ -105,6 +105,7 @@ col6.metric("Machine Type", machine_type)
 
 st.divider()
 
+
 # ==========================================
 # MACHINE FAILURE PREDICTION
 # ==========================================
@@ -127,44 +128,49 @@ if st.button("Predict Machine Condition", type="primary"):
 
         prediction = model.predict(processed_data)[0]
 
+        probabilities = model.predict_proba(processed_data)[0]
+
+        classes = list(model.classes_)
+
+        failure_index = classes.index(1)
+
+        score = probabilities[failure_index] * 100
+
         st.subheader("Prediction Results")
 
         result_col1, result_col2 = st.columns(2)
 
-        if hasattr(model, "predict_proba"):
-            score = model.predict_proba(processed_data)[0][1]
-
-            result_col1.metric(
-                "Model Failure Score",
-                f"{score * 100:.2f}%"
-            )
+        result_col1.metric(
+            "Model Failure Score",
+            f"{score:.4f}%"
+        )
 
         if prediction == 1:
             result_col2.error("⚠️ FAILURE PREDICTED")
-
             st.warning(
-                "The model predicts a possible machine failure. "
-                "Inspection and maintenance may be required."
+                "The model predicts a possible machine failure."
             )
-
         else:
             result_col2.success("✅ NORMAL CONDITION")
-
             st.success(
-                "The model predicts normal machine operation "
-                "for the given parameters."
+                "The model predicts normal machine operation."
             )
 
+        # Diagnostic information
+        with st.expander("Technical Prediction Details"):
+            st.write("Model classes:", classes)
+            st.write("Raw prediction:", int(prediction))
+            st.write("Class probabilities:", probabilities)
+
         st.caption(
-            "Model score is an estimated prediction score, "
-            "not a guaranteed real-world failure probability."
+            "This is a model score, not a guaranteed "
+            "real-world failure probability."
         )
 
     except Exception as e:
         st.error("Prediction could not be completed.")
-        st.code(str(e))
+        st.exception(e)
 
-st.divider()
 
 # ==========================================
 # MODEL PERFORMANCE EVALUATION
