@@ -2,9 +2,11 @@
 import streamlit as st
 import pandas as pd
 import joblib
+import datetime
 
 # ==========================================
 # INDUSTRIAL PREDICTIVE MAINTENANCE SYSTEM
+# FINAL VERSION
 # ==========================================
 
 st.set_page_config(
@@ -12,6 +14,13 @@ st.set_page_config(
     page_icon="🏭",
     layout="wide"
 )
+
+# ==========================================
+# SESSION STATE
+# ==========================================
+
+if "prediction_history" not in st.session_state:
+    st.session_state.prediction_history = []
 
 # ==========================================
 # LOAD TRAINED MODEL AND PREPROCESSOR
@@ -25,9 +34,10 @@ def load_files():
 
 try:
     model, preprocessor = load_files()
+
 except Exception as e:
     st.error("Could not load model files.")
-    st.code(str(e))
+    st.exception(e)
     st.stop()
 
 # ==========================================
@@ -105,14 +115,17 @@ col6.metric("Machine Type", machine_type)
 
 st.divider()
 
-
 # ==========================================
 # MACHINE FAILURE PREDICTION
 # ==========================================
 
 st.subheader("🔍 Machine Failure Prediction")
 
-if st.button("Predict Machine Condition", type="primary"):
+if st.button(
+    "Predict Machine Condition",
+    type="primary",
+    use_container_width=True
+):
 
     input_data = pd.DataFrame({
         "Type": [machine_type],
@@ -124,17 +137,34 @@ if st.button("Predict Machine Condition", type="primary"):
     })
 
     try:
+        # Apply the same preprocessing used during training
         processed_data = preprocessor.transform(input_data)
 
-        prediction = model.predict(processed_data)[0]
+        # Predict machine condition
+        prediction = int(model.predict(processed_data)[0])
+
+        # Calculate failure score using the correct class index
+        if not hasattr(model, "predict_proba"):
+            raise ValueError(
+                "The loaded model does not support predict_proba."
+            )
 
         probabilities = model.predict_proba(processed_data)[0]
 
         classes = list(model.classes_)
 
+        if 1 not in classes:
+            raise ValueError(
+                "Failure class 1 was not found in model classes."
+            )
+
         failure_index = classes.index(1)
 
-        score = probabilities[failure_index] * 100
+        score = float(probabilities[failure_index]) * 100
+
+        # ==========================================
+        # DISPLAY PREDICTION
+        # ==========================================
 
         st.subheader("Prediction Results")
 
@@ -142,35 +172,138 @@ if st.button("Predict Machine Condition", type="primary"):
 
         result_col1.metric(
             "Model Failure Score",
-            f"{score:.4f}%"
+            f"{score:.2f}%"
         )
 
         if prediction == 1:
+
             result_col2.error("⚠️ FAILURE PREDICTED")
+
             st.warning(
-                "The model predicts a possible machine failure."
+                "The model predicts a possible machine failure. "
+                "Further inspection may be required."
             )
+
+            result_label = "Failure"
+
         else:
+
             result_col2.success("✅ NORMAL CONDITION")
+
             st.success(
                 "The model predicts normal machine operation."
             )
 
-        # Diagnostic information
-        with st.expander("Technical Prediction Details"):
-            st.write("Model classes:", classes)
-            st.write("Raw prediction:", int(prediction))
-            st.write("Class probabilities:", probabilities)
+            result_label = "Normal"
 
         st.caption(
-            "This is a model score, not a guaranteed "
-            "real-world failure probability."
+            "Model score is an estimated prediction score, "
+            "not a guaranteed real-world failure probability."
+        )
+
+        # ==========================================
+        # TECHNICAL DETAILS
+        # ==========================================
+
+        with st.expander("Technical Prediction Details"):
+
+            st.write("Model Classes:", classes)
+
+            st.write("Raw Prediction:", prediction)
+
+            st.write(
+                "Class Probabilities:",
+                probabilities
+            )
+
+        # ==========================================
+        # SAVE PREDICTION TO HISTORY
+        # ==========================================
+
+        history_record = {
+            "Date & Time": datetime.datetime.now().strftime(
+                "%Y-%m-%d %H:%M:%S"
+            ),
+            "Machine Type": machine_type,
+            "Air Temperature (K)": air_temp,
+            "Process Temperature (K)": process_temp,
+            "Rotational Speed (RPM)": rotational_speed,
+            "Torque (Nm)": torque,
+            "Tool Wear (min)": tool_wear,
+            "Failure Score (%)": round(score, 2),
+            "Prediction": result_label
+        }
+
+        st.session_state.prediction_history.append(
+            history_record
         )
 
     except Exception as e:
+
         st.error("Prediction could not be completed.")
+
         st.exception(e)
 
+st.divider()
+
+# ==========================================
+# PREDICTION HISTORY
+# ==========================================
+
+st.header("📜 Prediction History")
+
+if st.session_state.prediction_history:
+
+    history_df = pd.DataFrame(
+        st.session_state.prediction_history
+    )
+
+    st.write(
+        "Records of machine predictions made during "
+        "the current application session."
+    )
+
+    st.dataframe(
+        history_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.metric(
+        "Total Predictions",
+        len(history_df)
+    )
+
+    # Download prediction history
+    csv_data = history_df.to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        label="📥 Download Prediction History (CSV)",
+        data=csv_data,
+        file_name="machine_prediction_history.csv",
+        mime="text/csv"
+    )
+
+    # Clear prediction history
+    if st.button(
+        "🗑️ Clear Prediction History",
+        type="secondary"
+    ):
+
+        st.session_state.prediction_history = []
+
+        st.rerun()
+
+else:
+
+    st.info(
+        "No prediction history available. "
+        "Run a machine prediction to create your first record."
+    )
+
+st.divider()
 
 # ==========================================
 # MODEL PERFORMANCE EVALUATION
@@ -202,7 +335,7 @@ st.divider()
 # CONFUSION MATRIX
 # ==========================================
 
-st.subheader("🔢 Confusion Matrix")
+st.header("🔢 Confusion Matrix")
 
 st.write(
     "Comparison between actual machine conditions "
@@ -215,7 +348,6 @@ confusion_matrix = pd.DataFrame(
     columns=["Predicted Normal", "Predicted Failure"]
 )
 
-# Display without matplotlib dependency
 st.dataframe(
     confusion_matrix,
     use_container_width=True
@@ -225,14 +357,27 @@ st.markdown("**Interpretation:**")
 
 cm1, cm2 = st.columns(2)
 
-cm1.metric("Correct Normal Predictions", "1,914")
-cm1.metric("Correct Failure Predictions", "41")
+cm1.metric(
+    "Correct Normal Predictions",
+    "1,914"
+)
 
-cm2.metric("False Alarms", "18")
-cm2.metric("Missed Failures", "27")
+cm1.metric(
+    "Correct Failure Predictions",
+    "41"
+)
+
+cm2.metric(
+    "False Alarms",
+    "18"
+)
+
+cm2.metric(
+    "Missed Failures",
+    "27"
+)
 
 st.divider()
-
 
 # ==========================================
 # MODEL COMPARISON
@@ -246,24 +391,37 @@ comparison = pd.DataFrame({
         "Decision Tree",
         "Random Forest"
     ],
-    "Accuracy": [82.45, 97.75, 97.90],
-    "F1 Score": [24.19, 64.57, 58.00]
+    "Accuracy": [
+        82.45,
+        97.75,
+        97.90
+    ],
+    "F1 Score": [
+        24.19,
+        64.57,
+        58.00
+    ]
 })
 
 st.dataframe(
     comparison,
-    use_container_width=True
+    use_container_width=True,
+    hide_index=True
 )
 
 st.subheader("Accuracy Comparison")
 
-accuracy_chart = comparison.set_index("Model")[["Accuracy"]]
+accuracy_chart = comparison.set_index(
+    "Model"
+)[["Accuracy"]]
 
 st.bar_chart(accuracy_chart)
 
 st.subheader("F1 Score Comparison")
 
-f1_chart = comparison.set_index("Model")[["F1 Score"]]
+f1_chart = comparison.set_index(
+    "Model"
+)[["F1 Score"]]
 
 st.bar_chart(f1_chart)
 
@@ -273,7 +431,6 @@ st.info(
 )
 
 st.divider()
-
 
 # ==========================================
 # FEATURE IMPORTANCE
@@ -289,11 +446,19 @@ st.write(
 if hasattr(model, "feature_importances_"):
 
     try:
+
         feature_names = preprocessor.get_feature_names_out()
+
+        importances = model.feature_importances_
+
+        if len(feature_names) != len(importances):
+            raise ValueError(
+                "Feature names and importance values do not match."
+            )
 
         importance_df = pd.DataFrame({
             "Feature": feature_names,
-            "Importance": model.feature_importances_
+            "Importance": importances
         })
 
         importance_df = importance_df.sort_values(
@@ -301,26 +466,28 @@ if hasattr(model, "feature_importances_"):
             ascending=False
         )
 
-        st.bar_chart(
-            importance_df,
-            x="Feature",
-            y="Importance"
-        )
+        importance_chart = importance_df.set_index(
+            "Feature"
+        )[["Importance"]]
+
+        st.bar_chart(importance_chart)
 
         st.dataframe(
-            importance_df.style.format({
-                "Importance": "{:.4f}"
-            }),
-            use_container_width=True
+            importance_df,
+            use_container_width=True,
+            hide_index=True
         )
 
     except Exception as e:
+
         st.warning(
             "Feature importance could not be displayed."
         )
+
         st.caption(str(e))
 
 else:
+
     st.info(
         "Feature importance is not available for this model."
     )
